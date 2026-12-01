@@ -37,6 +37,17 @@ const CHANGED_PATHS = [
   'web/src/stores/account.ts',
   'web/src/stores/wx-login.ts',
   'web/src/views/Settings.vue',
+  'core/package.json',
+  'core/src/capture/friend-extractor.js',
+  'core/src/controllers/admin/auth-routes.ts',
+  'core/src/controllers/admin/capture-routes.ts',
+  'core/src/controllers/admin/index.ts',
+  'core/src/models/store/index.ts',
+  'docker-compose.yml',
+  'pnpm-lock.yaml',
+  'web/src/components/AccountModal.vue',
+  'web/src/components/admin/AdminCapturePanel.vue',
+  'web/src/composables/useAdminSystemConfig.ts',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

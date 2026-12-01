@@ -8,6 +8,16 @@ export interface SystemConfig {
   os: string
 }
 
+export interface CaptureConfig {
+  enabled: boolean
+  embedded: boolean
+  running: boolean
+  apiBase: string
+  apiToken: string
+  tokenConfigured: boolean
+  autoImportQqGids: boolean
+}
+
 interface UseAdminSystemConfigOptions {
   showAlert: (message: string, type?: 'primary' | 'danger') => void
 }
@@ -19,12 +29,25 @@ const defaultSystemConfigValues: SystemConfig = {
   os: 'iOS',
 }
 
+const defaultCaptureConfig: CaptureConfig = {
+  enabled: true,
+  embedded: true,
+  running: false,
+  apiBase: 'http://127.0.0.1:8450',
+  apiToken: '',
+  tokenConfigured: false,
+  autoImportQqGids: true,
+}
+
 export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
   const systemConfigSaving = ref(false)
   const systemConfigLoading = ref(false)
+  const captureConfigSaving = ref(false)
+  const captureConfigTesting = ref(false)
 
   const localSystemConfig = ref<SystemConfig>({ ...defaultSystemConfigValues })
   const defaultSystemConfig = ref<SystemConfig>({ ...defaultSystemConfigValues })
+  const localCaptureConfig = ref<CaptureConfig>({ ...defaultCaptureConfig })
 
   const platformOptions = [
     { label: 'QQ', value: 'qq' },
@@ -35,6 +58,60 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     { label: 'iOS', value: 'iOS' },
     { label: 'Android', value: 'Android' },
   ]
+
+  async function loadCaptureConfig() {
+    try {
+      const { data } = await api.get('/api/admin/capture-config')
+      if (data?.ok && data.data)
+        localCaptureConfig.value = { ...defaultCaptureConfig, ...data.data, apiToken: '' }
+    }
+    catch (e: any) {
+      console.error('加载抓包服务配置失败:', e)
+    }
+  }
+
+  async function handleTestCaptureConfig() {
+    captureConfigTesting.value = true
+    try {
+      const { data } = await api.post('/api/admin/capture-config/test', localCaptureConfig.value, { timeout: 20000 })
+      if (data?.ok) {
+        const proxyPort = Number(data.data?.proxyPort) || 18000
+        options.showAlert(`连接成功，代理端口 ${proxyPort} 可用`, 'primary')
+      }
+      else {
+        options.showAlert(data?.error || '连接失败', 'danger')
+      }
+    }
+    catch (e: any) {
+      options.showAlert(e?.response?.data?.error || `连接失败: ${e.message || '未知错误'}`, 'danger')
+    }
+    finally {
+      captureConfigTesting.value = false
+    }
+  }
+
+  async function handleSaveCaptureConfig() {
+    captureConfigSaving.value = true
+    try {
+      const { data } = await api.post('/api/admin/capture-config', {
+        ...localCaptureConfig.value,
+        confirmed: true,
+      })
+      if (data?.ok && data.data) {
+        localCaptureConfig.value = { ...defaultCaptureConfig, ...data.data, apiToken: '' }
+        options.showAlert('Code/GID 抓取服务配置已保存', 'primary')
+      }
+      else {
+        options.showAlert(data?.error || '保存失败', 'danger')
+      }
+    }
+    catch (e: any) {
+      options.showAlert(e?.response?.data?.error || `保存失败: ${e.message || '未知错误'}`, 'danger')
+    }
+    finally {
+      captureConfigSaving.value = false
+    }
+  }
 
   async function loadSystemConfig() {
     systemConfigLoading.value = true
@@ -85,5 +162,11 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     osOptions,
     loadSystemConfig,
     handleResetSystemConfig,
+    captureConfigSaving,
+    captureConfigTesting,
+    localCaptureConfig,
+    loadCaptureConfig,
+    handleTestCaptureConfig,
+    handleSaveCaptureConfig,
   }
 }

@@ -65,7 +65,8 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
     });
 
     app.use('/api', (req: Request, res: Response, next: any) => {
-        if (req.path === '/login' || req.path === '/game-version') return next();
+        // 证书下载由手机浏览器直接访问，不能带管理员 Token；抓包路由会校验一次性 token。
+        if (req.path === '/login' || req.path === '/game-version' || req.path.startsWith('/public/capture-certificate/')) return next();
         return authRequired(req, res, next);
     });
 

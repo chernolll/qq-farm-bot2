@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/api'
+import AdminCapturePanel from '@/components/admin/AdminCapturePanel.vue'
 import AdminSystemPanel from '@/components/admin/AdminSystemPanel.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import AccountFeatureSettings from '@/components/settings/AccountFeatureSettings.vue'
@@ -90,6 +91,12 @@ const {
   osOptions,
   loadSystemConfig,
   handleResetSystemConfig,
+  captureConfigSaving,
+  captureConfigTesting,
+  localCaptureConfig,
+  loadCaptureConfig,
+  handleTestCaptureConfig,
+  handleSaveCaptureConfig,
 } = useAdminSystemConfig({ showAlert })
 
 const {
@@ -240,6 +247,7 @@ watch(currentAccountId, async () => {
 
 onMounted(async () => {
   await loadSystemConfig()
+  await loadCaptureConfig()
   await fetchAccounts()
   selectFirstAccountIfNeeded()
   await loadWxKickoutRelogin()
@@ -387,6 +395,14 @@ onMounted(async () => {
             :os-options="osOptions"
             :system-config-saving="systemConfigSaving"
             @reset-system="handleResetSystemConfig"
+          />
+
+          <AdminCapturePanel
+            v-model:local-capture-config="localCaptureConfig"
+            :capture-config-saving="captureConfigSaving"
+            :capture-config-testing="captureConfigTesting"
+            @test-capture="handleTestCaptureConfig"
+            @save-capture="handleSaveCaptureConfig"
           />
         </div>
       </div>

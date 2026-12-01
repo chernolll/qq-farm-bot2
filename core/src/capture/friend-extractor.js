@@ -25,11 +25,20 @@ const REPLY_TYPE_MAP = {
 };
 
 function getProtoPaths() {
-  // 返回 proto 文件绝对路径数组
-  return [
-    path.join(__dirname, '../proto/game.proto'),
-    path.join(__dirname, '../proto/friendpb.proto'),
-  ];
+  // 优先走运行时资源路径：源码运行、tsc 编译后以及 pkg 打包后都能定位到 proto。
+  try {
+    const { getResourcePath } = require('../config/runtime-paths');
+    return [
+      getResourcePath('proto', 'game.proto'),
+      getResourcePath('proto', 'friendpb.proto'),
+    ];
+  } catch {
+    // 返回 proto 文件绝对路径数组
+    return [
+      path.join(__dirname, '../proto/game.proto'),
+      path.join(__dirname, '../proto/friendpb.proto'),
+    ];
+  }
 }
 
 /**

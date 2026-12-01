@@ -1,4 +1,4 @@
-import type { GlobalConfig, LoginSettings, OfflineReminder, SystemConfig, UIConfig } from '../../types/config';
+import type { CaptureConfig, GlobalConfig, LoginSettings, OfflineReminder, SystemConfig, UIConfig } from '../../types/config';
 export {};
 
 const { DEFAULT_CLIENT_VERSION, DEFAULT_WX_CLIENT_VERSION, DEFAULT_TIME_ZONE, normalizeTimeZone, resolveClientVersionUpdatedAt } = require('../../config/config');
@@ -12,6 +12,7 @@ const {
     DEFAULT_LOGIN_SETTINGS,
     globalConfig,
     normalizeAccountConfig,
+    normalizeCaptureConfig,
     cloneAccountConfig,
     DEFAULT_ACCOUNT_CONFIG,
 } = sharedState;
@@ -194,6 +195,25 @@ function setSystemConfig(config: Partial<SystemConfig> | undefined): SystemConfi
     return { ...globalConfig.systemConfig };
 }
 
+function getCaptureConfig(): CaptureConfig {
+    return normalizeCaptureConfig(globalConfig.captureConfig);
+}
+
+function setCaptureConfig(config: Partial<CaptureConfig> | undefined): CaptureConfig {
+    const current = getCaptureConfig();
+    const src: Record<string, any> = (config && typeof config === 'object') ? config as Record<string, any> : {};
+    const next = normalizeCaptureConfig({
+        ...current,
+        ...src,
+        // 留空 Token 表示保持原值，避免前端回填空白把已配置的 Token 清掉。
+        apiToken: (src.apiToken === undefined || src.apiToken === null || src.apiToken === '')
+            ? current.apiToken
+            : String(src.apiToken).trim(),
+    }, current);
+    saveGlobalConfig({ captureConfig: next });
+    return getCaptureConfig();
+}
+
 // Initialize on load
 const { loadGlobalConfig } = sharedState;
 loadGlobalConfig();
@@ -215,4 +235,6 @@ module.exports = {
     setOfflineReminder,
     getSystemConfig,
     setSystemConfig,
+    getCaptureConfig,
+    setCaptureConfig,
 };

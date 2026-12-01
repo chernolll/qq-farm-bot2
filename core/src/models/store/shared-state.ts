@@ -1,4 +1,4 @@
-import type { AccountConfig, GlobalConfig, LoginSettings, OfflineReminder } from '../../types/config';
+import type { AccountConfig, CaptureConfig, GlobalConfig, LoginSettings, OfflineReminder } from '../../types/config';
 import {
     ALLOWED_PLANTING_STRATEGIES,
     ALLOWED_BAG_SEED_FALLBACK_STRATEGIES,
@@ -76,6 +76,27 @@ const DEFAULT_LOGIN_SETTINGS: LoginSettings = {
     },
 };
 
+const DEFAULT_CAPTURE_CONFIG: CaptureConfig = {
+    defaultsVersion: 1,
+    enabled: true,
+    embedded: true,
+    apiBase: 'http://127.0.0.1:8450',
+    apiToken: '',
+    autoImportQqGids: true,
+};
+
+function normalizeCaptureConfig(input: unknown, fallback: CaptureConfig = DEFAULT_CAPTURE_CONFIG): CaptureConfig {
+    const src: Record<string, any> = (input && typeof input === 'object') ? input as Record<string, any> : {};
+    return {
+        defaultsVersion: DEFAULT_CAPTURE_CONFIG.defaultsVersion,
+        enabled: typeof src.enabled === 'boolean' ? src.enabled : fallback.enabled,
+        embedded: typeof src.embedded === 'boolean' ? src.embedded : fallback.embedded,
+        apiBase: String(src.apiBase ?? fallback.apiBase).trim() || fallback.apiBase,
+        apiToken: String(src.apiToken ?? fallback.apiToken).trim(),
+        autoImportQqGids: typeof src.autoImportQqGids === 'boolean' ? src.autoImportQqGids : fallback.autoImportQqGids,
+    };
+}
+
 function normalizeAccountConfig(input: unknown, fallback: AccountConfig = accountFallbackConfig): AccountConfig {
     return normalizeWithFallback(input, fallback);
 }
@@ -101,6 +122,7 @@ const globalConfig: GlobalConfig = {
     loginSettings: { ...DEFAULT_LOGIN_SETTINGS },
     offlineReminder: { ...DEFAULT_OFFLINE_REMINDER },
     systemConfig: null,
+    captureConfig: { ...DEFAULT_CAPTURE_CONFIG },
 };
 
 function resolveAccountId(accountId: unknown): string {
@@ -146,6 +168,10 @@ function loadGlobalConfig(): void {
                         data.loginSettings.wxKickoutRelogin || DEFAULT_LOGIN_SETTINGS.wxKickoutRelogin,
                     ),
                 };
+            }
+
+            if (data.captureConfig && typeof data.captureConfig === 'object') {
+                globalConfig.captureConfig = normalizeCaptureConfig(data.captureConfig);
             }
 
             if (data.systemConfig && typeof data.systemConfig === 'object') {
@@ -213,6 +239,7 @@ module.exports = {
     DEFAULT_FRIENDS_LIST_CACHE_TTL_SEC,
     DEFAULT_OFFLINE_REMINDER,
     DEFAULT_LOGIN_SETTINGS,
+    DEFAULT_CAPTURE_CONFIG,
     DEFAULT_ACCOUNT_CONFIG,
     ALLOWED_AUTOMATION_KEYS,
     // Mutable shared state (by reference)
@@ -237,6 +264,7 @@ module.exports = {
     normalizeAutoAcceptHarvestStealHarvest,
     normalizeAutoAcceptHarvestStealSteal,
     normalizeAccountConfig,
+    normalizeCaptureConfig,
     cloneAccountConfig,
     resolveAccountId,
     loadGlobalConfig,

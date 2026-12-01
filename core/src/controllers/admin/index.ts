@@ -12,10 +12,13 @@ const express = require('express');
 const { CONFIG } = require('../../config/config');
 const { getResourcePath } = require('../../config/runtime-paths');
 const { createModuleLogger } = require('../../services/logger');
+const store = require('../../models/store');
+const { createCaptureCore } = require('../../capture/index');
 
 const { createAdminContext } = require('./context');
 const { mountAuthRoutes } = require('./auth-routes');
 const { mountAccountRoutes } = require('./account-routes');
+const { mountCaptureRoutes, setEmbeddedCapture } = require('./capture-routes');
 const { mountFarmRoutes } = require('./farm-routes');
 const { mountFriendRoutes } = require('./friend-routes');
 const { mountActivityCenterRoutes } = require('./activity-center-routes');
@@ -34,6 +37,59 @@ const {
 const adminLogger = createModuleLogger('admin');
 
 let ctx: AdminContext | null = null;
+let embeddedCaptureCore: any = null;
+
+/**
+ * 启动嵌入本进程的抓包服务核心。
+ * CA 生成与 proto 加载均在后台完成（core.ready）。
+ */
+function startEmbeddedCaptureService(): any {
+    try {
+        const captureConfig = store.getCaptureConfig();
+        if (captureConfig.enabled !== true) {
+            adminLogger.info('抓包服务未启动（enabled=false）');
+            return null;
+        }
+        if (captureConfig.embedded === false) {
+            adminLogger.info('抓包服务未嵌入本进程（embedded=false，使用独立服务）');
+            return null;
+        }
+        if (embeddedCaptureCore) return embeddedCaptureCore;
+        const captureLog = (level: string, message: string, extra?: any) => {
+            const fn = (adminLogger as any)[level] || adminLogger.info;
+            fn.call(adminLogger, message, extra);
+        };
+        const core = createCaptureCore({ log: captureLog });
+        embeddedCaptureCore = core;
+        setEmbeddedCapture(core);
+        core.ready.catch((error: any) => {
+            adminLogger.warn('抓包服务嵌入初始化失败', { error: error.message });
+        });
+        adminLogger.info(`抓包服务已嵌入本进程：手机代理端口 ${Number(core.config?.proxyPortFrom) || 18000}`);
+        return core;
+    }
+    catch (error: any) {
+        adminLogger.warn('抓包服务嵌入启动失败', { error: error.message });
+        return null;
+    }
+}
+
+function ensureEmbeddedCaptureService(): any {
+    return startEmbeddedCaptureService();
+}
+
+async function stopEmbeddedCaptureService(): Promise<void> {
+    const core = embeddedCaptureCore;
+    embeddedCaptureCore = null;
+    setEmbeddedCapture(null);
+    if (!core || typeof core.stop !== 'function') return;
+    try {
+        await core.stop();
+    }
+    catch (error: any) {
+        adminLogger.warn('抓包服务嵌入停止失败', { error: error.message });
+    }
+}
 
 function startAdminServer(dataProvider: any): void {
     if (ctx) return;
@@ -81,6 +137,13 @@ function startAdminServer(dataProvider: any): void {
     mountFarmRoutes(app, ctx);
     mountFriendRoutes(app, ctx);
     mountAccountRoutes(app, ctx);
+    // 面板启动时按配置自动运行抓包服务（默认嵌入本进程）。
+    startEmbeddedCaptureService();
+    mountCaptureRoutes(app, ctx, {
+        logger: adminLogger,
+        ensureEmbeddedCaptureService,
+        stopEmbeddedCaptureService,
+    });
     mountActivityCenterRoutes(app, ctx);
     mountCommerceRoutes(app, ctx);
     mountDebugRoutes(app, ctx);

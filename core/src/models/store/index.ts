@@ -69,4 +69,7 @@ module.exports = {
     // System config
     getSystemConfig: globalConfig.getSystemConfig,
     setSystemConfig: globalConfig.setSystemConfig,
+    // Capture service config
+    getCaptureConfig: globalConfig.getCaptureConfig,
+    setCaptureConfig: globalConfig.setCaptureConfig,
 };
