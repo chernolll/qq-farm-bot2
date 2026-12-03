@@ -63,3 +63,5 @@ protocol-captures/
 
 # Python caches
 __pycache__/
+
+.env
