@@ -11,6 +11,7 @@ const { addOrUpdateAccount, deleteAccount } = store;
 const { resolveAccountSaveIntent } = require('../../services/account-save-intent');
 const { findAccountByRef } = require('../../services/account-resolver');
 const { updateRuntimeConfig, getRuntimeConfig, getDefaultSystemConfig, getDevicePresets, getTimeZoneOptions } = require('../../config/config');
+const { formatSystemDateTime24 } = require('../../utils/utils');
 const { bindWxCredentialFromCode, peekWxCredentialOpenid } = require('../../services/wx-login/credential-binding');
 const { DEFAULT_WX_KICKOUT_RELOGIN } = require('../../services/wx-login/reconnect-config');
 const { readLedger } = require('../../services/currency-ledger');
@@ -418,9 +419,10 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 return res.status(400).json({ ok: false, error: '当前推送渠道需要填写 Token' });
             }
 
-            const now = new Date();
-            const ts = now.toISOString().replace('T', ' ').slice(0, 19);
-            const { sendPushooMessage } = require('../../services/push');
+            // 时间按系统配置时区输出（默认 Asia/Shanghai）；toISOString 是 UTC，
+            // 在 UTC+8 环境下会让用户看到早 8 小时的时间。
+            const ts = formatSystemDateTime24();
+            const { sendPushooMessage, isPushResultSuccess } = require('../../services/push');
             const ret = await sendPushooMessage({
                 channel,
                 endpoint,
@@ -430,17 +432,14 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 content: `${msgBase}\n\n这是一条下线提醒测试消息。\n时间: ${ts}`,
             });
 
-            if (!ret) {
+            if (!ret || typeof ret !== 'object') {
                 return res.status(400).json({ ok: false, error: '推送失败：无返回结果' });
             }
 
-            const isSuccess = ret.ok ||
-                ret.code === 'ok' ||
-                ret.code === '0' ||
-                String(ret.msg || '').includes('成功') ||
-                String(ret.raw?.status || '').toLowerCase() === 'success';
+            // 统一由 push 服务判定成功，避免各渠道业务码（bark 200 / 钉钉 0）判定不一致
+            const isSuccess = ret.ok === true || isPushResultSuccess(ret.raw);
 
-            if (!isSuccess && ret.msg && !String(ret.msg).includes('成功')) {
+            if (!isSuccess) {
                 return res.status(400).json({ ok: false, error: ret.msg || '推送失败', data: ret });
             }
             return res.json({ ok: true, data: ret, message: ret.msg || '推送成功' });
@@ -460,6 +459,8 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const friendQuietHours = id ? store.getFriendQuietHours(id) : null;
             const automation = id ? store.getAutomation(id) : {};
             const stealDelaySeconds = id && (typeof store.getStealDelaySeconds === 'function') ? store.getStealDelaySeconds(id) : 0;
+            const stealBlacklist = id && (typeof store.getStealBlacklist === 'function') ? store.getStealBlacklist(id) : [];
+            const stealMatureDelayMinutes = id && (typeof store.getStealMatureDelayMinutes === 'function') ? store.getStealMatureDelayMinutes(id) : 0;
             const plantOrderRandom = id && (typeof store.getPlantOrderRandom === 'function') ? store.getPlantOrderRandom(id) : false;
             const plantDelaySeconds = id && (typeof store.getPlantDelaySeconds === 'function') ? store.getPlantDelaySeconds(id) : 0;
             const fertilizerBuyOrganicCount = id && (typeof store.getFertilizerBuyOrganicCount === 'function') ? store.getFertilizerBuyOrganicCount(id) : 0;
@@ -480,7 +481,7 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const offlineReminder = store.getOfflineReminder
                 ? store.getOfflineReminder()
                 : { channel: 'webhook', endpoint: '', token: '', secret: '', title: '账号下线提醒', msg: '账号下线', offlineDeleteSec: 0 };
-            res.json({ ok: true, data: { intervals, strategy, preferredSeed, friendQuietHours, automation, stealDelaySeconds, plantOrderRandom, plantDelaySeconds, fertilizerBuyOrganicCount, fertilizerBuyOrganicThresholdHours, fertilizerBuyNormalCount, fertilizerBuyNormalThresholdHours, fertilizerBuyCheckIntervalMinutes, bagSeedPriority, bagSeedMultiLandReservationEnabled, bagSeedLandTypes, bagSeedFallbackStrategy, autoAcceptFriendMinLevel, autoAcceptRequireOwnLevel, autoAcceptHarvestStealEnabled, autoAcceptHarvestStealHarvest, autoAcceptHarvestStealSteal, ui, offlineReminder } });
+            res.json({ ok: true, data: { intervals, strategy, preferredSeed, friendQuietHours, automation, stealDelaySeconds, stealBlacklist, stealMatureDelayMinutes, plantOrderRandom, plantDelaySeconds, fertilizerBuyOrganicCount, fertilizerBuyOrganicThresholdHours, fertilizerBuyNormalCount, fertilizerBuyNormalThresholdHours, fertilizerBuyCheckIntervalMinutes, bagSeedPriority, bagSeedMultiLandReservationEnabled, bagSeedLandTypes, bagSeedFallbackStrategy, autoAcceptFriendMinLevel, autoAcceptRequireOwnLevel, autoAcceptHarvestStealEnabled, autoAcceptHarvestStealHarvest, autoAcceptHarvestStealSteal, ui, offlineReminder } });
         } catch (e: any) {
             handleApiError(res, e);
         }

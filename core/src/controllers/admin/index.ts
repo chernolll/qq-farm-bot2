@@ -27,6 +27,8 @@ const { mountDebugRoutes } = require('./debug-routes');
 const { mountUpdateRoutes } = require('./update-routes');
 const { mountWxLoginRoutes } = require('./wx-login-routes');
 const { mountQqLoginRoutes } = require('./qq-login-routes');
+const { mountGiftCodeRoutes } = require('./giftcode-routes');
+const { mountCloseFriendRoutes } = require('./close-friend-routes');
 const {
     setupSocketIO,
     emitRealtimeStatus: _emitStatus,
@@ -148,6 +150,8 @@ function startAdminServer(dataProvider: any): void {
     mountCommerceRoutes(app, ctx);
     mountDebugRoutes(app, ctx);
     mountUpdateRoutes(app, ctx);
+    mountGiftCodeRoutes(app, ctx);
+    mountCloseFriendRoutes(app, ctx);
 
     // SPA fallback
     app.get('*', (req: any, res: any) => {

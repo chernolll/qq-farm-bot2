@@ -42,12 +42,47 @@ export interface AutomationConfig extends RanchAutomationConfig {
   mystery_shop_allow_diamond: boolean;
   mystery_shop_arrival_notify: boolean;
   mystery_shop_purchase_notify: boolean;
+  rare_shop_auto_refresh: boolean;
+  rare_shop_allow_gold: boolean;
+  rare_shop_allow_diamond: boolean;
+  rare_shop_purchase_notify: boolean;
+  /**
+   * 好友互动自动化（密友玩法）：对选定好友放农场级互动道具、领取密友互动与等级的奖励。
+   * 默认关闭；即便开启，放道具也只针对 close_friend_auto_gids 里显式勾选的好友，不遍历全部好友。
+   */
+  close_friend_auto_enabled: boolean;
+  close_friend_auto_interval_minutes: number;
+  close_friend_auto_place_item: boolean;
+  close_friend_auto_claim_reward: boolean;
+  close_friend_auto_gids: number[];
   sell: boolean;
   fertilizer: FertilizerMode;
   fertilizer_multi_season: boolean;
   fertilizer_land_types: FertilizerLandType[];
   fertilizer_smart_seconds: number;
   skip_own_weed_bug: boolean;
+  /**
+   * 巡田自动务农时清掉地里已放置的地块级互动道具（黄金虫 301101、足球 301102、乌云 5006）。
+   * 这三类只有农场主自己能清，好友帮助清不掉；关掉后自动模式留着不处理，手动「一键务农」不受影响。
+   */
+  golden_bug_clear: boolean;
+  /**
+   * 好友捣乱时优先用背包里的黄金虫（301101）代替普通虫。
+   * 受 goldenBugKeepCount（背包保留数量）与 goldenBugRoundLimit（单轮上限）约束，
+   * 且只在「好友捣乱」主开关开启时才会用——不会因为开了这个细分开关就额外去放虫。
+   */
+  friend_golden_bug: boolean;
+  /**
+   * 自动领取节令小札 / 节令奖励。
+   * 只领服务端明确可领取（V2 窗口开放且未领）的那几条，不猜状态、不重复提交。
+   */
+  star_solar_claim: boolean;
+  /**
+   * 巡田自动务农时跳过清理农场里已放置的互动道具（烟花 / 小兔子 / 大葱 / 青蛙）。
+   * 关掉自动清理后，这些道具会留在场上等农场主手动点燃，方便和朋友互动；
+   * 但同种道具同时在场上限为 1，不清理就无法继续放置。
+   */
+  skip_auto_social_cleanup: boolean;
   show_manual_fertilizer: boolean;
   // 以薯换福：领种子 / 分享 / 自动按好友收购价卖薯，数值项控制比价频率与分摊风险。
   yishu_claim_seed: boolean;
@@ -107,7 +142,11 @@ export interface AccountConfig {
   friendBlacklist: number[];
   ranchFriendBlacklist: number[];
   plantBlacklist: number[];
+  /** 不自动偷的好友 gid 名单：只停偷菜，帮助与捣乱照旧，手动偷取不受影响。 */
+  stealBlacklist: number[];
   stealDelaySeconds: number;
+  /** 成熟后延迟 N 分钟才偷（0 = 成熟即偷）；范围 0–1440，上限一天。 */
+  stealMatureDelayMinutes: number;
   plantOrderRandom: boolean;
   plantDelaySeconds: number;
   fertilizerBuyOrganicCount: number;

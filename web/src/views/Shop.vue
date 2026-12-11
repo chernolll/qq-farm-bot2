@@ -12,6 +12,7 @@ import RanchShopPanel from '@/components/ranch/RanchShopPanel.vue'
 import DecorationGoodsCard from '@/components/shop/DecorationGoodsCard.vue'
 import MysteryGoodsCard from '@/components/shop/MysteryGoodsCard.vue'
 import PurchaseQuantityModal from '@/components/shop/PurchaseQuantityModal.vue'
+import RareShopPanel from '@/components/shop/RareShopPanel.vue'
 import SeedGoodsCard from '@/components/shop/SeedGoodsCard.vue'
 import ShopAccountHeader from '@/components/shop/ShopAccountHeader.vue'
 import ShopEmptyState from '@/components/shop/ShopEmptyState.vue'
@@ -41,18 +42,21 @@ const {
   seeds,
   propsGoods,
   mysteryOffer,
+  rare,
   loading,
   propsLoading,
   mysteryLoading,
+  rareLoading,
   error,
   propsError,
   mysteryError,
+  rareError,
   seedsFromLocalConfig,
 } = storeToRefs(shopStore)
 
-const tab = ref<'seed' | 'decoration' | 'mystery'>('seed')
+const tab = ref<'seed' | 'decoration' | 'mystery' | 'rare'>('seed')
 const ascending = ref(true)
-const SHOP_TABS = new Set(['seed', 'decoration', 'mystery'])
+const SHOP_TABS = new Set(['seed', 'decoration', 'mystery', 'rare'])
 const mysteryAutoBuyEnabled = ref(false)
 // 钻石走 pay 服务单独查询，节流 30s，避免每次进店或切场景都打一次充值接口。
 const diamondBalance = ref<number | null>(null)
@@ -90,12 +94,6 @@ function onRanchCansSlot(slotType: number) {
   ranchCansSlot.value = slotType
 }
 
-function segmentedButtonClasses(active: boolean) {
-  return active
-    ? 'text-white shadow-sm'
-    : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'
-}
-
 const showConfirm = ref(false)
 const confirmTitle = ref('确认购买')
 const confirmMessage = ref('')
@@ -122,12 +120,14 @@ const headerGold = computed(() => shopStore.currencyBalance(GOLD_ITEM_ID) ?? cur
 const headerCoupon = computed(() => pickCurrencyBalance(shopStore.currencyBalance(COUPON_ITEM_ID), couponFromStatus.value))
 const headerDiamond = computed(() => pickCurrencyBalance(shopStore.currencyBalance(DIAMOND_ITEM_ID), diamondBalance.value))
 const headerGoldBean = computed(() => shopStore.currencyBalance(GOLD_BEAN_ITEM_ID))
-const isAnyLoading = computed(() => loading.value || propsLoading.value || mysteryLoading.value)
+const isAnyLoading = computed(() => loading.value || propsLoading.value || mysteryLoading.value || rareLoading.value)
 const activeIsEmpty = computed(() => {
   if (tab.value === 'seed')
     return sortedSeeds.value.length === 0
   if (tab.value === 'decoration')
     return propsGoods.value.length === 0
+  if (tab.value === 'rare')
+    return !rare.value?.goods.length
   return !mysteryOffer.value
 })
 const activeError = computed(() => {
@@ -135,6 +135,8 @@ const activeError = computed(() => {
     return error.value
   if (tab.value === 'decoration')
     return propsError.value
+  if (tab.value === 'rare')
+    return rareError.value
   return mysteryError.value
 })
 const activeEmptyMessage = computed(() => {
@@ -143,6 +145,8 @@ const activeEmptyMessage = computed(() => {
       return '暂无种子商品，先刷新商城数据。'
     case 'decoration':
       return '暂无道具商品。'
+    case 'rare':
+      return '当前没有稀有种子，看一次广告刷新货架后再试。'
     default:
       return '神秘商人暂未出现，请稍后刷新看看。'
   }
@@ -399,8 +403,8 @@ onMounted(() => {
 
 <template>
   <section class="space-y-4">
-    <div v-if="scene === 'farm'" class="rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800">
-      <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+    <div v-if="scene === 'farm'" class="space-y-4">
+      <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <ShopAccountHeader
           :account-name="currentAccount?.name"
           :level="currentLevel"
@@ -430,7 +434,7 @@ onMounted(() => {
         正在加载当前分区商品...
       </div>
 
-      <div v-else-if="activeError && activeIsEmpty" class="rounded-lg bg-red-50 p-8 text-center text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+      <div v-else-if="activeError && activeIsEmpty && tab !== 'rare'" class="rounded-lg bg-red-50 p-8 text-center text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
         {{ activeError }}
       </div>
 
@@ -474,6 +478,10 @@ onMounted(() => {
         </div>
       </div>
 
+      <div v-else-if="tab === 'rare'" class="space-y-4">
+        <RareShopPanel />
+      </div>
+
       <div v-else class="space-y-4">
         <div class="flex items-center justify-between gap-3 border border-gray-200 rounded-xl bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-900/30">
           <div class="min-w-0 flex items-center gap-2 text-sm">
@@ -482,7 +490,7 @@ onMounted(() => {
               神秘商人自动购买{{ mysteryAutoBuyEnabled ? '已开启' : '未开启' }}
             </span>
           </div>
-          <button class="shrink-0 text-sm text-blue-600 font-medium dark:text-blue-400 hover:underline" type="button" @click="openMysteryAutoBuySettings">
+          <button class="shrink-0 text-sm text-[var(--theme-primary)] font-medium hover:underline" type="button" @click="openMysteryAutoBuySettings">
             前往设置
           </button>
         </div>
@@ -507,13 +515,13 @@ onMounted(() => {
       icon="i-carbon-store"
     >
       <template #tabs>
-        <div aria-label="牧场商城分区" class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <div aria-label="牧场商城分区" class="segmented">
           <button
             v-for="item in RANCH_SHOP_VIEWS"
             :key="item.value"
-            class="min-w-24 rounded-md px-3 text-sm font-medium transition"
-            :class="segmentedButtonClasses(ranchView === item.value)"
-            :style="ranchView === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+            class="segmented-item"
+            :class="{ 'is-active': ranchView === item.value }"
+            :aria-pressed="ranchView === item.value"
             @click="ranchView = item.value"
           >
             {{ item.label }}

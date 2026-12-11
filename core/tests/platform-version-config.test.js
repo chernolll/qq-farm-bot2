@@ -130,11 +130,12 @@ test('parallel QQ and WeChat workers select their own protocol, App ID and WASM'
     assert.equal(result[1].host.appId, 'wx5306c5978fdb76e4');
     assert.equal(result[1].host.deviceText, undefined);
     assert.equal(result[1].host.userDataPath, undefined);
-    // 两端仍然按平台加载各自的文件（将来可以单独回退），
-    // 但 2026-12-01 起官方下发的是同一份 TSDK，内容一致。
+    // 2026-12-04 起 QQ 与微信各自下发独立构建：文件、哈希与版本号都不同。
     assert.notEqual(result[0].build.file, result[1].build.file);
-    assert.equal(result[0].build.sha256, result[1].build.sha256);
-    assert.equal(result[0].build.version, result[1].build.version);
+    assert.equal(result[0].build.version, 'v3.9.0.1796373278');
+    assert.equal(result[1].build.version, 'v3.9.0.1796372452');
+    assert.equal(result[0].build.sha256, '424e69f4da52ac7203881a8a39dbad0fa94025bbfe427da27690bba11256c973');
+    assert.equal(result[1].build.sha256, '90bc7cad94e5e59c576d2eef0efeb582824ab696002c96f7f42164ddb2df7e64');
 });
 
 test('saving or resetting connection settings never restarts live QQ or WeChat accounts', () => {

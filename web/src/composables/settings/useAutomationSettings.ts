@@ -83,6 +83,16 @@ const defaultAutomation = {
   mystery_shop_allow_gold: true,
   mystery_shop_allow_coupon: false,
   mystery_shop_allow_gold_bean: false,
+  rare_shop_auto_refresh: false,
+  rare_shop_allow_gold: true,
+  rare_shop_allow_diamond: false,
+  rare_shop_purchase_notify: false,
+  // 好友互动自动化默认关闭；开启后也只对勾选的好友放道具。
+  close_friend_auto_enabled: false,
+  close_friend_auto_interval_minutes: 30,
+  close_friend_auto_place_item: true,
+  close_friend_auto_claim_reward: true,
+  close_friend_auto_gids: [] as number[],
   fertilizer: 'none',
   skip_own_weed_bug: false,
   fertilizer_multi_season: false,
@@ -126,6 +136,9 @@ export function useAutomationSettings({
     fertilizerBuyCheckIntervalMinutes: 30,
     goldenBugKeepCount: 0,
     goldenBugRoundLimit: 24,
+    stealDelaySeconds: 0,
+    stealMatureDelayMinutes: 0,
+    stealBlacklist: [] as number[],
   })
 
   const automationSaving = ref(false)
@@ -189,6 +202,9 @@ export function useAutomationSettings({
       localAutomationSettings.value.fertilizerBuyCheckIntervalMinutes = settings.value.fertilizerBuyCheckIntervalMinutes ?? 30
       localAutomationSettings.value.goldenBugKeepCount = settings.value.goldenBugKeepCount ?? 0
       localAutomationSettings.value.goldenBugRoundLimit = settings.value.goldenBugRoundLimit ?? 24
+      localAutomationSettings.value.stealDelaySeconds = settings.value.stealDelaySeconds ?? 0
+      localAutomationSettings.value.stealMatureDelayMinutes = settings.value.stealMatureDelayMinutes ?? 0
+      localAutomationSettings.value.stealBlacklist = Array.isArray(settings.value.stealBlacklist) ? settings.value.stealBlacklist : []
     }
   }
 
@@ -216,6 +232,8 @@ export function useAutomationSettings({
         fertilizerBuyCheckIntervalMinutes: localAutomationSettings.value.fertilizerBuyCheckIntervalMinutes,
         goldenBugKeepCount: localAutomationSettings.value.goldenBugKeepCount,
         goldenBugRoundLimit: localAutomationSettings.value.goldenBugRoundLimit,
+        stealDelaySeconds: localAutomationSettings.value.stealDelaySeconds,
+        stealMatureDelayMinutes: localAutomationSettings.value.stealMatureDelayMinutes,
       }
       const res = await settingStore.saveSettings(accountId, fullSettings)
       if (res.ok) {

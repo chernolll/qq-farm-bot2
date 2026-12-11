@@ -204,7 +204,11 @@ async function runFarmOperation(
 
     const state = getUserState();
     const status = analyzeLands(lands, isFirstFarmCheck, state.gid);
-    const socialEventItemIds: number[] = getCleanableFarmSocialEventItemIds(landsReply);
+    // 自动巡田的「一键务农」默认会连带清理农场里已放置的互动道具（烟花 / 小兔子 / 大葱），
+    // 于是刚放上去的烟花下一轮就被清掉，农场页也看不到待清理项。
+    // 打开 skip_auto_social_cleanup 后自动模式不再清理，留给农场主手动点燃；手动「一键务农」不受影响。
+    const skipAutoSocialCleanup = opType === 'all' && isAutomationOn('skip_auto_social_cleanup');
+    const socialEventItemIds: number[] = skipAutoSocialCleanup ? [] : getCleanableFarmSocialEventItemIds(landsReply);
     const hasTargetLandId = targetLandIdInput !== null
         && targetLandIdInput !== undefined
         && String(targetLandIdInput).trim() !== '';
@@ -219,7 +223,11 @@ async function runFarmOperation(
     // 摘要
     const statusParts: string[] = [];
     if (status.harvestable.length) statusParts.push(`收:${status.harvestable.length}`);
-    const farmingCount = new Set([...status.needWeed, ...status.needBug, ...status.needInteractionCleanup]).size
+    // 黄金虫（301101）/ 足球（301102）/ 乌云（5006）只有农场主自己能清，好友帮不了。
+    // 这层清理挂在「一键务农」里，开关关掉时自动巡田不再顺手清，manual clear 仍照旧清。
+    const clearInteractionItems = opType !== 'all' || isAutomationOn('golden_bug_clear');
+    const interactionCleanupLandIds: number[] = clearInteractionItems ? status.needInteractionCleanup : [];
+    const farmingCount = new Set([...status.needWeed, ...status.needBug, ...interactionCleanupLandIds]).size
         + socialEventItemIds.length;
     if (farmingCount > 0) statusParts.push(`农:${farmingCount}`);
     if (status.needWater.length) statusParts.push(`水:${status.needWater.length}`);
@@ -239,7 +247,7 @@ async function runFarmOperation(
             ...status.needWeed,
             ...status.needBug,
             ...status.needWater,
-            ...status.needInteractionCleanup,
+            ...interactionCleanupLandIds,
         ])];
 
         const validSingleLandIds = new Set<number>([
@@ -267,7 +275,7 @@ async function runFarmOperation(
                 if (status.needWeed.length) parts.push(`草${status.needWeed.length}`);
                 if (status.needBug.length) parts.push(`虫${status.needBug.length}`);
                 if (status.needWater.length) parts.push(`水${status.needWater.length}`);
-                if (status.needInteractionCleanup.length) parts.push(`道具${status.needInteractionCleanup.length}`);
+                if (interactionCleanupLandIds.length) parts.push(`道具${interactionCleanupLandIds.length}`);
                 if (socialEventItemIds.length) parts.push(`青蛙${socialEventItemIds.length}`);
                 actions.push(hasTargetLandId
                     ? `单点务农#${targetLandId}${parts.length ? `(${parts.join('/')})` : ''}`

@@ -18,6 +18,13 @@ export interface Land {
   needWater?: boolean
   needWeed?: boolean
   needBug?: boolean
+  /** 列表视图用到的展示字段，均由 /api/lands 下发。 */
+  currentSeason?: number
+  totalSeason?: number
+  plantSize?: number
+  /** 2x2 作物在协议里占 4 个地块条目，从地块会带 occupiedByMaster=true。 */
+  occupiedByMaster?: boolean
+  masterLandId?: number
   [key: string]: any
 }
 
@@ -26,6 +33,8 @@ export const useFarmStore = defineStore('farm', () => {
   const seeds = ref<any[]>([])
   const summary = ref<any>({})
   const weather = ref<any>(null)
+  /** 农场里已放置的农场级互动道具（烟花 / 小兔子 / 大葱 / 青蛙），由 /api/lands 下发。 */
+  const socialEvents = ref<any[]>([])
   const loading = ref(false)
   const dogSkillGiftPendingCount = ref(0)
   const dogSkillGiftLoading = ref(false)
@@ -36,6 +45,7 @@ export const useFarmStore = defineStore('farm', () => {
     seeds.value = []
     summary.value = {}
     weather.value = null
+    socialEvents.value = []
     dogSkillGiftPendingCount.value = 0
     dogSkillGiftError.value = ''
   }
@@ -61,6 +71,8 @@ export const useFarmStore = defineStore('farm', () => {
         lands.value = data.data.lands || []
         summary.value = data.data.summary || {}
         weather.value = data.data.weather || null
+        // 已放置的互动道具数量有服务端上限（同种同时在场上限 1），页面要据此提示先清理。
+        socialEvents.value = Array.isArray(data.data.socialEvents) ? data.data.socialEvents : []
       }
     }
     finally {
@@ -165,6 +177,7 @@ export const useFarmStore = defineStore('farm', () => {
     lands,
     summary,
     weather,
+    socialEvents,
     seeds,
     loading,
     dogSkillGiftPendingCount,

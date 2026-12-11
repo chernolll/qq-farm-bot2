@@ -41,6 +41,17 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         mystery_shop_allow_diamond: false,
         mystery_shop_arrival_notify: false,
         mystery_shop_purchase_notify: false,
+        // 稀有商店：每天自动看一次广告换架，默认只花金币，钻石位需要单独开启。
+        rare_shop_auto_refresh: false,
+        rare_shop_allow_gold: true,
+        rare_shop_allow_diamond: false,
+        rare_shop_purchase_notify: false,
+        // 好友互动自动化：主开关默认关；开开关也只对用户勾选的好友放道具，不遍历全部好友。
+        close_friend_auto_enabled: false,
+        close_friend_auto_interval_minutes: 30,
+        close_friend_auto_place_item: true,
+        close_friend_auto_claim_reward: true,
+        close_friend_auto_gids: [],
         sell: true,
         // 新账号默认不施肥：催熟模式拆分后，'smart' 语义变成「普通 + 临熟有机」，
         // 会真的消耗化肥，保持保守默认交给用户主动开启。
@@ -49,6 +60,15 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         fertilizer_land_types: [...DEFAULT_FERTILIZER_LAND_TYPES],
         fertilizer_smart_seconds: 300,
         skip_own_weed_bug: true,
+        // 默认跟随一键务农清掉黄金虫/足球/乌云：这三类只有农场主自己能清，留着会一直占着地块。
+        golden_bug_clear: true,
+        // 放黄金虫会消耗背包道具，默认关，由用户主动开启并自行设定保留数量。
+        friend_golden_bug: false,
+        // 节令奖励是纯收益，但会让每次刷新多一次查询，默认仍交给用户开启。
+        star_solar_claim: false,
+        // 默认跟随一键务农清理别人放置的道具（点燃烟花还能拿经验）；
+        // 想留着自己点掉或录屏时再打开这个跳过开关。
+        skip_auto_social_cleanup: false,
         show_manual_fertilizer: true,
         // 以薯换福按本项目保守默认：会改状态的自动动作全部关闭，由用户主动开启。
         yishu_claim_seed: false,
@@ -99,7 +119,9 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         20060,
         20061,
     ],
+    stealBlacklist: [],
     stealDelaySeconds: 1,
+    stealMatureDelayMinutes: 0,
     plantOrderRandom: true,
     plantDelaySeconds: 2,
     fertilizerBuyOrganicCount: 1,
@@ -152,6 +174,16 @@ function normalizeFriendsListCacheTtlSec(input: unknown, fallback: number = DEFA
 
 function normalizeEmailClaimHour(input: unknown, fallback: number = DEFAULT_ACCOUNT_CONFIG.emailClaimHour): number {
     return parseHourOfDay(input) ?? parseHourOfDay(fallback) ?? DEFAULT_ACCOUNT_CONFIG.emailClaimHour;
+}
+
+// 好友互动自动化的执行间隔（分钟）：太短会把网关打满，太长则放着道具一直不执行。
+const CLOSE_FRIEND_AUTO_INTERVAL_MIN_MINUTES = 5;
+const CLOSE_FRIEND_AUTO_INTERVAL_MAX_MINUTES = 1440;
+
+function normalizeCloseFriendAutoIntervalMinutes(input: unknown, fallback: number = DEFAULT_ACCOUNT_CONFIG.automation.close_friend_auto_interval_minutes): number {
+    const value = Number.parseInt(input as string, 10);
+    const base = Number.isFinite(value) ? value : fallback;
+    return Math.max(CLOSE_FRIEND_AUTO_INTERVAL_MIN_MINUTES, Math.min(CLOSE_FRIEND_AUTO_INTERVAL_MAX_MINUTES, base));
 }
 
 function normalizeAutoAcceptFriendMinLevel(input: unknown, fallback: number = 0): number {
@@ -285,6 +317,11 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
             automation[key] = [...((srcAutomation as any)[key] ?? automation[key])];
             continue;
         }
+        // 选定好友同样是数组，且必须只保留合法 GID。
+        if (key === 'close_friend_auto_gids') {
+            automation[key] = normalizeKnownFriendGids((srcAutomation as any)[key], []);
+            continue;
+        }
         if (srcAutomation[key] !== undefined) (automation as any)[key] = (srcAutomation as any)[key];
     }
 
@@ -296,6 +333,9 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
     const friendsListCacheTtlSec = normalizeFriendsListCacheTtlSec(base.friendsListCacheTtlSec);
 
     const rawPlantBlacklist: number[] = Array.isArray(base.plantBlacklist) ? base.plantBlacklist : [];
+    // 不偷名单与 friendBlacklist 同层，但要按 normalizeKnownFriendGids 的循环写法去重：
+    // friendBlacklist 那套 map(Number).filter 只过滤不去重，会留下重复 gid。
+    const stealBlacklist = normalizeKnownFriendGids(base.stealBlacklist, []);
 
     return {
         ...DEFAULT_ACCOUNT_CONFIG,
@@ -315,7 +355,9 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
         prioritizeGrowthTasks: base.prioritizeGrowthTasks !== undefined ? !!base.prioritizeGrowthTasks : DEFAULT_ACCOUNT_CONFIG.prioritizeGrowthTasks,
         preferredSeedId: Math.max(0, Number.parseInt(String(base.preferredSeedId), 10) || 0),
         plantBlacklist: rawPlantBlacklist.map(Number).filter(n => Number.isFinite(n) && n > 0),
+        stealBlacklist,
         stealDelaySeconds: Math.max(0, Math.min(300, Number(base.stealDelaySeconds) || 0)),
+        stealMatureDelayMinutes: Math.max(0, Math.min(1440, Number(base.stealMatureDelayMinutes) || 0)),
         plantOrderRandom: !!(base.plantOrderRandom),
         plantDelaySeconds: Math.max(0, Math.min(60, Number(base.plantDelaySeconds) || 0)),
         fertilizerBuyOrganicCount: Math.max(0, Math.min(10000, Number(base.fertilizerBuyOrganicCount) || 0)),
@@ -376,6 +418,11 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
             } else if (k === 'yishu_sell_after_time') {
                 // 时间字段需独立归一化；落入布尔兜底会使时间闸门失效。
                 (cfg.automation as any)[k] = normalizeYishuSellAfterTime(v);
+            } else if (k === 'close_friend_auto_interval_minutes') {
+                // 数值档位同样不能落布尔兜底，否则间隔会被写成 true。
+                (cfg.automation as any)[k] = normalizeCloseFriendAutoIntervalMinutes(v);
+            } else if (k === 'close_friend_auto_gids') {
+                (cfg.automation as any)[k] = normalizeKnownFriendGids(v, []);
             } else {
                 (cfg.automation as any)[k] = !!v;
             }
@@ -449,8 +496,16 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
         cfg.plantBlacklist = src.plantBlacklist.map(Number).filter((n: number) => Number.isFinite(n) && n > 0);
     }
 
+    if (Array.isArray(src.stealBlacklist)) {
+        cfg.stealBlacklist = normalizeKnownFriendGids(src.stealBlacklist, []);
+    }
+
     if (src.stealDelaySeconds !== undefined && src.stealDelaySeconds !== null) {
         cfg.stealDelaySeconds = Math.max(0, Math.min(300, Number(src.stealDelaySeconds) || 0));
+    }
+
+    if (src.stealMatureDelayMinutes !== undefined && src.stealMatureDelayMinutes !== null) {
+        cfg.stealMatureDelayMinutes = Math.max(0, Math.min(1440, Number(src.stealMatureDelayMinutes) || 0));
     }
 
     if (src.plantOrderRandom !== undefined && src.plantOrderRandom !== null) {

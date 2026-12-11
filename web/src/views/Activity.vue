@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ActivityLabels, ActivitySection, ActivitySectionKey } from '@/components/activity/types'
+import type { ActivityLabels, ActivitySection, ActivitySectionKey, SolarAnswerResult, SolarAnswerSubmitPayload } from '@/components/activity/types'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import api from '@/api'
@@ -17,6 +17,7 @@ import RanchActivitiesPanel from '@/components/ranch/RanchActivitiesPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { CHARITY_FLOWER_ACTIVITY_WINDOW, isWithinActivityWindowMs, PET_DIARY_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW } from '@/constants/activity-windows'
+import { toActivityReward } from '@/utils/activity-center'
 import { useAccountStore } from '@/stores/account'
 import { useActivityStore } from '@/stores/activity'
 import { useSceneStore } from '@/stores/scene'
@@ -423,6 +424,19 @@ async function claimSolar(term: { id: number, title?: string }) {
     : toast.error(result?.error || '节令小札领取失败')
 }
 
+/** 星垂野页签里的节令卡片也要能自答：走和自动答题同一个后端动作，选项由用户自己选。 */
+async function answerSolar(payload: SolarAnswerSubmitPayload): Promise<SolarAnswerResult> {
+  if (!currentAccountId.value)
+    return { ok: false, error: '请先选择账号' }
+  const result = await activityStore.answerHeluSolar(currentAccountId.value, payload)
+  if (!result?.ok)
+    return { ok: false, error: result?.error || '答题失败' }
+  const rewards = (Array.isArray(result.data?.rewards) ? result.data.rewards : [])
+    .filter(Boolean)
+    .map((item: any) => toActivityReward(item))
+  return { ok: true, correct: result.data?.correct !== false, rewards }
+}
+
 async function exchangeStarSand(item: { id: number, itemName?: string, name?: string }, count: number) {
   if (!currentAccountId.value)
     return
@@ -535,25 +549,18 @@ onUnmounted(() => {
 
     <section v-if="!selectedActivity" class="space-y-4">
       <header class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex items-baseline gap-2">
-            <h1 class="text-lg text-gray-900 font-semibold dark:text-white">
-              活动中心
-            </h1>
-            <span class="text-xs text-gray-400">{{ activityCards.length }} 个活动</span>
-          </div>
-          <div class="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800" role="group" aria-label="活动状态筛选">
-            <button
-              v-for="filter in activityStatusFilters"
-              :key="filter.key"
-              class="rounded-md px-2.5 py-1 text-xs transition"
-              :class="activityStatusFilter === filter.key ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
-              :aria-pressed="activityStatusFilter === filter.key"
-              @click="activityStatusFilter = filter.key"
-            >
-              {{ filter.label }}
-            </button>
-          </div>
+        <span class="text-[var(--text-meta)] text-[var(--text-3)]">{{ activityCards.length }} 个活动</span>
+        <div class="segmented" role="group" aria-label="活动状态筛选">
+          <button
+            v-for="filter in activityStatusFilters"
+            :key="filter.key"
+            class="segmented-item"
+            :class="{ 'is-active': activityStatusFilter === filter.key }"
+            :aria-pressed="activityStatusFilter === filter.key"
+            @click="activityStatusFilter = filter.key"
+          >
+            {{ filter.label }}
+          </button>
         </div>
       </header>
 
@@ -561,7 +568,7 @@ onUnmounted(() => {
         <button
           v-for="card in filteredActivityCards"
           :key="card.key"
-          class="group relative min-h-52 overflow-hidden rounded-lg text-left text-white shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-cyan-500"
+          class="group relative min-h-52 overflow-hidden rounded-xl text-left text-white shadow-[var(--shadow-1)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--theme-primary)]"
           :class="card.status === 'ended' ? 'cursor-not-allowed grayscale saturate-0' : 'hover:-translate-y-0.5 hover:shadow-lg'"
           :disabled="card.status === 'ended'"
           @click="selectedActivity = card.key"
@@ -785,7 +792,7 @@ onUnmounted(() => {
               <code v-for="id in selectedActivityCard.activityIds" :key="id" class="rounded bg-gray-50 px-2 py-1 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">{{ id }}</code>
             </div>
             <div v-if="selectedActivityCard.gameplayLabels.length" class="mt-3 flex flex-wrap gap-1.5">
-              <span v-for="label in selectedActivityCard.gameplayLabels" :key="label" class="rounded bg-cyan-50 px-1.5 py-0.5 text-[11px] text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-200">{{ label }}</span>
+              <span v-for="label in selectedActivityCard.gameplayLabels" :key="label" class="rounded bg-cyan-50 px-1.5 py-0.5 text-[12px] text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-200">{{ label }}</span>
             </div>
             <p v-else class="mt-3 text-xs text-gray-400">
               服务端仅登记活动名称与开放时间，玩法节点尚未下发。
@@ -849,6 +856,7 @@ onUnmounted(() => {
         :solar-terms="activity?.solarTerms"
         :loading="solarClaimLoading"
         :labels="L"
+        :submit-answer="answerSolar"
         @claim="claimSolar"
       />
     </template>
