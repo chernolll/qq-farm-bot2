@@ -19,7 +19,6 @@ const rootKeys = [
   'goldenBugRoundLimit',
   'stealDelaySeconds',
   'stealMatureDelayMinutes',
-  'stealBlacklist',
 ]
 
 const automationKeys = [
@@ -34,7 +33,7 @@ const automationKeys = [
   'ranch_clean', 'ranch_stroke', 'ranch_friend_steal', 'ranch_friend_produce',
   'ranch_friend_clean', 'ranch_friend_mosquito', 'ranch_task', 'ranch_illustrated',
   'ranch_share', 'ranch_daily_benefit', 'ranch_check_minutes', 'ranch_strategy',
-  'ranch_bag_fallback', 'ranch_coop_animal', 'ranch_shed_animal',
+  'ranch_bag_fallback', 'ranch_giant_book_fallback', 'ranch_coop_animal', 'ranch_shed_animal',
   'ranch_coop_cub_priority', 'ranch_shed_cub_priority',
 ]
 

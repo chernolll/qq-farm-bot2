@@ -11,6 +11,11 @@ export const RANCH_FEED_STAGES = ['any', 'longest', 'to_production', 'near_harve
 export type RanchFeedStage = typeof RANCH_FEED_STAGES[number];
 export const RANCH_NEAR_HARVEST_MS = 10 * 60_000;
 
+export const RANCH_STRATEGIES = ['level', 'preferred', 'bag_priority', 'giant_book'] as const;
+export type RanchStrategy = typeof RANCH_STRATEGIES[number];
+export const RANCH_FALLBACK_STRATEGIES = ['level', 'preferred'] as const;
+export type RanchFallbackStrategy = typeof RANCH_FALLBACK_STRATEGIES[number];
+
 /**
  * 默认只开「不改账号状态」的领取类动作（任务/分享/每日福利）；
  * 自动购买、出售、好友互动等会真实改动账号或好友状态的动作一律默认关闭。
@@ -42,6 +47,9 @@ export const RANCH_AUTOMATION_DEFAULTS = {
     // 有机罐头默认留到快收获时再用：成熟期离收获不足 10 分钟才投，长度不会被收获重置。
     ranch_feed_organic_stage: 'near_harvest' as RanchFeedStage,
     ranch_clean: false,
+    // 好友牧场是独立总开关：只负责门控下面五个好友动作，不随单个动作的开关变化。
+    // 默认关闭；旧配置里已有好友动作开启时由 migrateRanchFriendMasterAutomation 迁移为开启。
+    ranch_friend_enabled: false,
     ranch_stroke: false,
     ranch_friend_steal: false,
     // 帮忙生产会改动好友动物的生产状态，按保守默认关闭，与其余好友互动一致。
@@ -54,8 +62,10 @@ export const RANCH_AUTOMATION_DEFAULTS = {
     ranch_share: true,
     ranch_daily_benefit: true,
     ranch_check_minutes: 5,
-    ranch_strategy: 'level' as 'level' | 'preferred' | 'bag_priority',
-    ranch_bag_fallback: 'level' as 'level' | 'preferred',
+    ranch_strategy: 'level' as RanchStrategy,
+    ranch_bag_fallback: 'level' as RanchFallbackStrategy,
+    // 自动点亮巨大图鉴没有当前可购买目标时使用的回退策略，不复用“背包缺货”回退字段。
+    ranch_giant_book_fallback: 'level' as RanchFallbackStrategy,
     ranch_coop_animal: 0,
     ranch_shed_animal: 0,
     // 背包幼崽的放养优先顺序：空数组表示不干预，按等级从高到低放养。
@@ -67,6 +77,27 @@ export type RanchAutomationConfig = typeof RANCH_AUTOMATION_DEFAULTS;
 export const RANCH_SWITCH_KEYS = Object.keys(RANCH_AUTOMATION_DEFAULTS).filter(key => typeof RANCH_AUTOMATION_DEFAULTS[key as keyof RanchAutomationConfig] === 'boolean');
 export const RANCH_ANIMAL_OPTIONS = [...animalMap.values()].filter(animal => animal.enable_flag).map(animal => ({ value: animal.id, label: animal.name, kind: animal.husbandry_type }));
 
+/** 受「好友牧场」总开关门控的五个动作，顺序与后端 FRIEND_CONTROLS 一致。 */
+export const RANCH_FRIEND_ACTION_KEYS = [
+    'ranch_stroke',
+    'ranch_friend_steal',
+    'ranch_friend_produce',
+    'ranch_friend_clean',
+    'ranch_friend_mosquito',
+] as const;
+
+/**
+ * 好友牧场总开关是后加的字段。旧配置没有它时，只要已有好友动作开启就迁移为开启，
+ * 保证升级前的自动拜访不中断；配置里已明确写入 false 时保持 false，子动作选择原样保留。
+ */
+export function migrateRanchFriendMasterAutomation(input: Record<string, any>): Record<string, any> {
+    const result = { ...input };
+    if (typeof result.ranch_friend_enabled !== 'boolean') {
+        result.ranch_friend_enabled = RANCH_FRIEND_ACTION_KEYS.some(key => result[key] === true);
+    }
+    return result;
+}
+
 export function normalizeRanchSetting(key: string, value: unknown): boolean | number | string | number[] {
     if (key === 'ranch_feed_normal_stage' || key === 'ranch_feed_organic_stage') {
         if (typeof value !== 'string' || !RANCH_FEED_STAGES.includes(value as RanchFeedStage)) {
@@ -74,10 +105,13 @@ export function normalizeRanchSetting(key: string, value: unknown): boolean | nu
         }
         return value;
     }
-    if (key === 'ranch_strategy' || key === 'ranch_bag_fallback') {
-        const allowed = key === 'ranch_strategy' ? ['level', 'preferred', 'bag_priority'] : ['level', 'preferred'];
-        if (!allowed.includes(String(value))) throw Object.assign(new Error('请选择有效的养殖策略'), { code: 'INVALID_CONFIG' });
-        return String(value);
+    if (key === 'ranch_strategy') {
+        if (!RANCH_STRATEGIES.includes(String(value) as RanchStrategy)) throw Object.assign(new Error('请选择有效的养殖策略'), { code: 'INVALID_CONFIG' });
+        return String(value) as RanchStrategy;
+    }
+    if (key === 'ranch_bag_fallback' || key === 'ranch_giant_book_fallback') {
+        if (!RANCH_FALLBACK_STRATEGIES.includes(String(value) as RanchFallbackStrategy)) throw Object.assign(new Error('请选择有效的养殖策略'), { code: 'INVALID_CONFIG' });
+        return String(value) as RanchFallbackStrategy;
     }
     if (key === 'ranch_coop_animal' || key === 'ranch_shed_animal') {
         const id = Number(value);
